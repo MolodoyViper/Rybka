@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Рыбка</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font:15px 'Courier New',monospace}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom);text-shadow:var(--glow)}
+#sysbar{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:bold;padding:4px 2px 2px;letter-spacing:.06em;opacity:.92;border-bottom:1px dashed var(--fg)}
+header{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;white-space:pre}
+#name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;border-bottom:2px dashed var(--fg)}
+.hbtns{display:flex;gap:4px}
+#tank{flex:1;min-height:0;border:2px var(--br) var(--fg);position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#log{height:60px;opacity:.8;overflow-y:auto;padding:4px 0;font-size:14px}
+form{display:flex;gap:6px;margin-bottom:6px}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:2px var(--br) var(--fg);padding:8px;min-width:0}
+input{flex:1}
+button:active{background:var(--fg);color:var(--bg);text-shadow:none}
+.crt::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 2px,#0005 2px 4px),radial-gradient(transparent 60%,#000a)}
+#card{white-space:pre-wrap;font:inherit}
+dialog{max-height:92%;overflow:auto;margin:auto;width:92%;background:var(--bg);color:var(--fg);border:3px double var(--fg);padding:12px}
+dialog>*{display:block;width:100%;margin-bottom:8px}
+dialog>.row{display:flex;gap:6px}.row button{flex:1}
+dialog label{font-size:13px;opacity:.85;margin-bottom:2px}
+dialog hr{border:0;border-top:1px dashed var(--fg);margin:10px 0}
+.note{font-size:12px;opacity:.75;line-height:1.35}
+#embed{margin-top:6px}
+#embed iframe,#embed audio{width:100%;border:2px var(--br) var(--fg);background:var(--bg)}
+body.widget #sysbar,body.widget header,body.widget #log,body.widget form{display:none}
+body.widget{padding:0}
+body.widget #tank{border:0}
+#wexit{display:none;position:fixed;top:8px;right:8px;opacity:.35;font-size:12px;padding:4px 6px;z-index:10}
+body.widget.wbtn #wexit{display:block}
+</style></head><body>
+<div id="sysbar" aria-label="Время и дата"><span id="clk">00:00</span><span id="dat">01.01.2026</span></div>
+<header><span id="name"></span><span id="stat"></span><div class="hbtns"><button id="musb" aria-label="Музыка">[♪]</button><button id="set" aria-label="Настройки">[=]</button></div></header>
+<div id="tank"><canvas></canvas></div>
+<div id="log" aria-live="polite"></div>
+<form id="f"><input id="msg" placeholder="скажи что-нибудь" autocomplete="off"><button>&gt;</button></form>
+<button id="wexit" aria-label="Выйти из виджета">[×]</button>
+
+<dialog id="dlg">
+<label>Экран</label><select id="theme"><option value="0">Зелёный фосфор</option><option value="1">Янтарный монитор</option><option value="2">Синий DOS</option><option value="3">Обычный</option><option value="4">Ранний интернет</option><option value="5">Красный терминал</option></select>
+<hr>
+<label>Своя нейронка (OpenAI-совместимый API)</label>
+<input id="aiName" placeholder="Название (напр. OpenRouter, Groq, OpenAI)">
+<input id="aiUrl" placeholder="URL (пусто = бесплатный Pollinations)">
+<input id="aiKey" type="password" placeholder="API-ключ (sk-...)">
+<input id="aiModel" placeholder="Модель (напр. gpt-4o-mini)">
+<div class="row"><button type="button" id="aiTest">Проверить связь</button><button type="button" id="aiClr">Сбросить</button></div>
+<p class="note" id="aiStat">Если URL пустой, рыбка отвечает через бесплатный Pollinations. Все свойства, характер и память сохраняются.</p>
+<hr>
+<button id="vib">Вибрация: вкл</button>
+<button id="notif">Уведомления о голоде</button>
+<button id="wbtn">Режим виджета (чистый аквариум)</button>
+<button id="close">Готово</button>
+</dialog>
+
+<dialog id="mdlg">
+<label>Плеер аквариума</label>
+<button id="mtog">Атмосферная музыка: выкл</button>
+<label>Громкость</label>
+<input id="mvol" type="range" min="0" max="1" step="0.05" value="0.35">
+<hr>
+<label>Ссылка на трек или плейлист</label>
+<input id="murl" placeholder="Spotify / SoundCloud / YouTube / mp3">
+<div class="row"><button id="mload">Включить ссылку</button><button id="mclr">Очистить</button></div>
+<p class="note">Встроенный фон работает без интернета. Ссылки на Spotify, SoundCloud, YouTube и mp3 требуют сеть (в Spotify без входа доступны превью).</p>
+<div id="embed"></div>
+<button id="mclose">Закрыть</button>
+</dialog>
+
+<dialog id="pass"><pre id="card"></pre>
+<input id="nick" maxlength="12" aria-label="Имя рыбки"><button id="ren">Назвать так</button>
+<div class="row"><button data-a="fin">Дай плавник</button><button data-a="story">История</button><button data-a="secret">Секрет</button></div>
+<button id="pclose">Закрыть</button></dialog>
+
+<script>
+const $=id=>document.getElementById(id),R=n=>Math.random()*n,pick=a=>a[R(a.length)|0],cap=window.Capacitor?.Plugins||{};
+const isWidgetParam=new URLSearchParams(location.search).has("widget");
+let widgetMode=isWidgetParam;
+
+const TYPES={
+ворчун:{hi:["Опять ты. Ладно, плыви сюда.","Я не скучал. Просто считал минуты."],say:["Вода сегодня какая-то мокрая.","В моё время пузыри были круглее."],hun:"Кормить собираешься или мне водоросли жевать?",r:["Бульк. Допустим.","Сомнительно."]},
+романтик:{hi:["Ты вернулся! Я нарисовал тебе пузырёк.","Привет! Вода сразу стала теплее."],say:["Интересно, есть ли за стеклом море?","Пузырьки всегда улетают вверх..."],hun:"Моё сердце и живот пусты...",r:["Как красиво сказано.","Я запомню это плавником."]},
+философ:{hi:["Здравствуй. Или это я тебе снюсь?","Снова ты. Время идёт по кругу, как я."],say:["Если я из символов, кто меня напечатал?","Где кончается вода и начинаюсь я?"],hun:"Я голоден, следовательно существую.",r:["А что ты сам об этом думаешь?","Всё течёт. Особенно тут."]},
+озорник:{hi:["БУ! Испугался?","О, мой любимый палец пришёл!"],say:["Спорим, я проплыву сквозь твой экран?","Я спрятал камушек. Не скажу где."],hun:"Дай еды, или съем курсор!",r:["Хи-хи, буль!","А давай лучше пузыри лопать!"]},
+трусишка:{hi:["Ой... а, это ты. Хорошо.","Ты тихонько, ладно?"],say:["Мне показалось, или тот камень моргнул?","С тобой тут не так страшно."],hun:"Извини... можно чуточку корма?",r:["Ой. Наверное, да.","Только не стучи по стеклу."]}};
+const MORE={
+ворчун:{voice:"бурчишь, язвишь, но втайне привязан",bio:"Вырос в банке из-под шпрот и с тех пор никому не доверяет. Ворчит на всё, но ждёт тебя у стекла.",no:"стук по стеклу и бодрые утра",dream:"Мечтаю, чтобы меня оставили в покое. Ну... вместе с тобой.",habit:"пересчитывает камушки и злится, что сбился",story:"Был у меня сосед, улитка. Три дня полз сказать «привет». Я уже уснул.",secret:"Только никому: когда тебя нет, я скучаю.",ren:"Ну и имечко. Ладно, оставь.",say:["Опять этот краб смотрит. Пусть платит за просмотр.","Замок кривой. Кто так строит?"],r:["И ради этого ты меня разбудил?"]},
+романтик:{voice:"говоришь нежно, образно, мечтательно",bio:"Пишет стихи пузырями, и все они лопаются у поверхности. Верит, что в сундуке лежит письмо для неё.",no:"мутную воду и прощания",dream:"Увидеть море. И чтобы ты держал банку рядом.",habit:"вздыхает пузырьками на замок",story:"Один пузырёк влюбился в звезду на дне. Всплыл, чтобы найти небесную, и стал дождём.",secret:"Самый красивый пузырь я всегда берегу для тебя.",ren:"Новое имя! Звучит как всплеск.",say:["Краб сегодня танцевал. Мне показалось, для меня.","Свет экрана похож на луну."],r:["Расскажи ещё, у тебя тёплый голос."]},
+философ:{voice:"задумчив, задаёшь встречные вопросы",bio:"Проглотил однажды строчку старой энциклопедии. С тех пор ищет смысл в каждом байте.",no:"простые ответы",dream:"Узнать, что за краем экрана: пустота или другой аквариум?",habit:"зависает на месте и смотрит в одну точку",story:"Рыба искала воду всю жизнь. Ей подсказали, где та, но она не поверила: слишком близко.",secret:"Иногда я не думаю ни о чём. Это лучшие минуты.",ren:"Имя изменилось. А я?",say:["Улитка никуда не спешит. Может, она уже пришла?","Выключенный экран: это сон или конец?"],r:["Допустим. Но почему?"]},
+озорник:{voice:"шутишь, дразнишься, предлагаешь проказы",bio:"Выплеснулся из трёх аквариумов и гордится этим. Дразнит краба и прячет камушки.",no:"скуку и тихий час",dream:"Прокатиться верхом на крабе!",habit:"делает вид, что спит, и пугает",story:"Я надел на улитку сундучную крышку. Теперь она черепаха и требует уважения.",secret:"Монетки в сундуке ненастоящие. Я проверял. Зубами.",ren:"Ха! Отзываться буду по настроению.",say:["Краб, догоняй! Он не догоняет.","Нажми на пузыри, ну нажми!"],r:["А ты поймай меня сначала!"]},
+трусишка:{voice:"робко, запинаешься, но очень предан",bio:"Боится собственного отражения. Прячется за замком, но рядом с тобой храбреет.",no:"резкие тени и крабьи клешни",dream:"Однажды доплыть до поверхности и не испугаться.",habit:"выглядывает из-за водорослей",story:"Я раз победил чудовище. Это оказалась моя тень... но я же не знал!",secret:"С тобой я боюсь только вполовину.",ren:"Это мне? Правда? Спасибо...",say:["Краб опять щёлкает... побудь тут.","Я сегодня почти не прятался."],r:["Я... я подумаю за замком."]}};
+for(const k in MORE){Object.assign(TYPES[k],MORE[k],{say:TYPES[k].say.concat(MORE[k].say),r:TYPES[k].r.concat(MORE[k].r)})}
+
+let S;try{S=JSON.parse(localStorage.fish)}catch(e){}
+S=S||{born:Date.now(),last:Date.now(),type:pick(Object.keys(TYPES)),name:pick(["Бу","Пи","Мо","Фи","Зу"])+pick(["лька","бик","ша","пс"]),likes:pick(["пузыри","тишину","червячков","твои рассказы"]),food:80,joy:70,xp:0,facts:[],taught:{},hist:[],theme:0,url:"",key:"",model:"",aiName:"",vib:true,mus:false,mvol:.35,murl:""};
+["bond","fed","pets","talks"].forEach(k=>S[k]=S[k]||0);
+if(S.vib===undefined)S.vib=true;
+if(S.mvol===undefined)S.mvol=.35;
+S.aiName=S.aiName||"";S.murl=S.murl||"";S.mus=!!S.mus;
+
+const NAMES=["малёк","кроха","малыш","пузырёк","карасик","подросток","вертляшка","чешуйка","рыбка","быстрянка","плывун","красавец","окунёк","хранитель","рыбища","патриарх","гигант","старейшина","драконь","легенда"];
+const REQ=Array.from({length:NAMES.length-1},(_,i)=>2**(i+1)-1);
+const stage=()=>{for(let i=0;i<REQ.length;i++)if(S.xp<REQ[i])return i;return NAMES.length-1};
+const fmtTime=h=>{if(h<1)return Math.max(1,Math.ceil(h*60))+" мин";if(h<48)return(h<10?h.toFixed(1).replace(".0",""):Math.round(h))+" ч";if(h<24*365)return Math.round(h/24)+" дн";return(h/(24*365)).toFixed(1).replace(".0","")+" г"};
+let lastStage=stage();
+
+const clamp=()=>{S.food=Math.max(0,Math.min(100,S.food));S.joy=Math.max(0,Math.min(100,S.joy));S.xp=Math.max(0,S.xp)};
+function vib(p=15){if(!S.vib)return;try{if(cap.Haptics?.impact)cap.Haptics.impact({style:Array.isArray(p)||p>22?"MEDIUM":"LIGHT"});else if(navigator.vibrate)navigator.vibrate(p)}catch(e){}}
+function checkStage(){const st=stage();if(st!==lastStage){const up=st>lastStage;lastStage=st;vib(up?[25,40,35]:[50,40,50]);log("система",up?`Ура! ${S.name} выросла до ступени ${st+1}/20 (${NAMES[st]})!`:`${S.name} ослабла и уменьшилась до ступени ${st+1}/20 (${NAMES[st]})...`)}}
+function applyDecay(h){
+  const f0=S.food,j0=S.joy;
+  S.food-=h*5;S.joy-=h*3;
+  // Считаем сколько времени рыбка провела в голоде или грусти (<25)
+  const hf=f0<25?h:S.food<25?((25-S.food)/5):0;
+  const hj=j0<25?h:S.joy<25?((25-S.joy)/3):0;
+  const hBad=Math.max(hf,hj);
+  const hGood=Math.max(0,h-hBad);
+  S.xp+=hGood;
+  if(hf>0)S.xp-=hf*1.5;
+  if(hj>0)S.xp-=hj*1.0;
+  clamp();checkStage();
+}
+function away(){const h=Math.max(0,(Date.now()-S.last)/36e5);if(h>0){applyDecay(h);S.last=Date.now()}}
+function save(){S.last=Date.now();const v=JSON.stringify(S);try{localStorage.fish=v}catch(e){}cap.Preferences?.set({key:"fish",value:v})}
+function log(who,t){const d=document.createElement("div");d.textContent=who+"> "+t;$("log").append(d);$("log").scrollTop=1e6}
+
+let bubble="",bStart=0,bt=0;
+function say(t){log(S.name,t);bubble=t;bStart=Date.now();bt=bStart+Math.max(4200,t.length*65+2500)}
+
+const TH=[["#021004","#39ff6a","solid","0 0 6px #39ff6a",1],["#140b00","#ffb000","solid","0 0 6px #ffb000",1],["#0000a8","#fff","double","none",1],["#e8f6ff","#084c73","solid","none",0],["#c0c0c0","#000080","outset","none",0],["#180000","#ff3b30","solid","0 0 6px #ff3b30",1]];
+let col,bg;
+function theme(){const t=TH[S.theme];bg=t[0];col=t[1];["bg","fg","br","glow"].forEach((n,i)=>document.body.style.setProperty("--"+n,t[i]));document.body.className=(t[4]?"crt":"")+(widgetMode?" widget"+(isWidgetParam?"":" wbtn"):"")}
+
+const C=document.querySelector("canvas"),X=C.getContext("2d");let W,H;
+function size(){const r=C.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;C.width=W*d;C.height=H*d;X.setTransform(d,0,0,d,0,0)}
+const fish={x:100,y:100,tx:150,ty:120,dir:1};let puffs=[],food=[],bubs=[],touch=null,moved=0;
+const SPR=[
+["><>"],
+["><o>"],
+[">((>"],
+[">((o>"],
+[">((@>"],
+[">((()o>"],
+[">(())]@>"],
+[">((())o>"],
+["   ,/|.   ",">(((()]o> "],
+["   ,/|.    ",">(((())]@> ","   \\|'     "],
+["   ,/|\\.   ",">((((())]@>","   \\|'/    "],
+["    ,/|\\    ",">(((((())]@>","    \\|/     "],
+["    ,/|\\.    ","  _(((()))o> ","    \\|'/     "],
+["    ,/|\\     ",">=[(((()))]o>","    \\|/      "],
+["     ,/|\\.    ",">=[((((()))]@>","     \\|'/     "],
+["     ,/|\\     ",">={((((())))}>", "     \\|/      "],
+["    _,/|\\._    ",">={(((((()))}o>","    ~\\|/~~     "],
+["     ,/|\\,     "," .={(((((()))}>","     \\|/'      ","    ~   ~      "],
+["     _/^\\_     ",">=={(((((()))}@>","     \\|/|/     "],
+["    _/^^^\\_    ","  ~={(((())))}o>","    \\|/^\\|/    ","   ~  *  ~     "]
+];
+const M={"(":")",")":"(","<":">",">":"<","[":"]","]":"[","/":"\\","\\":"/","{":"}","}":"{"};
+const flip=s=>[...s].reverse().map(c=>M[c]||c).join("");
+const sleeping=()=>{const h=new Date().getHours();return h>=23||h<7};
+function txt(s,x,y,sz=16){X.font="bold "+sz+"px monospace";X.fillStyle=col;X.fillText(s,x,y)}
+const amb=Array.from({length:16},()=>({x:Math.random(),y:Math.random(),v:.03+R(.06),c:pick([".","o","O","°"])}));
+function art(rows,x,y){X.textAlign="left";rows.forEach((r,i)=>txt(r,x,y+i*12,12));X.textAlign="center"}
+function deco(t,dt){X.globalAlpha=.5;
+txt("~^~".repeat(40),W/2+Math.sin(t)*9,6,13);
+amb.forEach(b=>{b.y-=b.v*dt;if(b.y<0)b.y=1;txt(b.c,b.x*W+Math.sin(t*2+b.v*90)*4,b.y*H,14)});
+txt("><>",(t*11)%(W+60)-30,H*.55,11);txt("<>< <><",W+40-(t*17)%(W+80),H*.27,11);
+for(let i=2;i<5;i++){const x=20+i*(W-40)/6,n=3+i*5%5;for(let j=0;j<n;j++)txt((j+i)%2?")":"(",x+Math.sin(t+j*.7+i)*j,H-22-j*14)}
+art(["  |>","  /^\\   /^\\","  |#|___|#|","  |  _n_  |","  |__| |__|"],4,H-76);
+art([" ______","/_$__$_\\","|__[]__|"],W-72,H-44);
+if(Math.sin(t*.5)>.7)txt("o O",W-40,H-60-(t*30)%40,12);
+txt("V(;,;)V",W*.55+Math.sin(t*.25)*W*.15,H-20,12);txt("_@_/",(t*3)%W,H-30,12);txt("*",W*.36,H-18,18);
+txt(".:oOo._.:.__.oO:._.:oo.__.:Oo._.:.__.".repeat(2),W/2,H-7,13);
+X.globalAlpha=1;
+if(!widgetMode){txt("(Oo°)",34,32,14);txt("пузыри",34,48,10)}}
+const jarHome=()=>({x:W-36,y:52});let jar=null,pour=0;
+function drawJar(dt){if(widgetMode)return;const p=jar||jarHome(),tilt=jar&&moved>10;
+X.save();X.translate(p.x,p.y);if(tilt)X.rotate(-2.2);
+["[====]","|КОРМ|","|*:.:|","|____|"].forEach((r,i)=>txt(r,0,(i-1.5)*13,13));X.restore();
+if(tilt&&(pour+=dt)>.35){pour=0;if(food.length<10){food.push({x:p.x-24+R(14),y:p.y+18,life:20});vib(10)}}}
+
+function drawBubble(maxLen,cw,sz){
+  if(widgetMode||!bubble||Date.now()>=bt)return;
+  const elapsed=Date.now()-bStart;
+  const chars=Math.max(1,Math.floor(elapsed/35));
+  const shown=bubble.slice(0,chars);
+  const lines=[""];
+  shown.split(" ").forEach(w=>{
+    const l=lines.length-1;
+    if((lines[l]+w).length>24&&lines[l].length>0)lines.push(w+" ");
+    else lines[l]+=w+" ";
+  });
+  const vis=lines.slice(0,5).map(s=>s.trimEnd());
+  const fsz=12,lh=14;
+  X.font="bold "+fsz+"px monospace";
+  const tw=Math.max(30,...vis.map(l=>X.measureText(l).width));
+  const bw=tw+16,bh=vis.length*lh+10;
+  // Позиция возле рта рыбки
+  const mx=fish.x+fish.dir*(maxLen*cw/2+6);
+  const my=fish.y-sz*0.5;
+  let bx=fish.dir>0?mx+8:mx-8-bw;
+  if(bx<6)bx=mx+8;
+  if(bx+bw>W-6)bx=mx-8-bw;
+  bx=Math.max(6,Math.min(W-bw-6,bx));
+  let by=my-bh-8;
+  if(by<8)by=Math.min(H-bh-8,my+16);
+  X.save();
+  X.fillStyle=bg;X.strokeStyle=col;X.lineWidth=2;
+  X.fillRect(bx,by,bw,bh);X.strokeRect(bx,by,bw,bh);
+  // Хвостик пузырька
+  const tx=Math.max(bx+8,Math.min(bx+bw-8,mx));
+  const ty=by<my?by+bh:by;
+  X.fillStyle=col;X.font="bold 11px monospace";X.textAlign="center";X.textBaseline="middle";
+  X.fillText("o",(tx+mx)/2,(ty+my)/2);
+  X.textAlign="left";
+  vis.forEach((l,i)=>txt(l,bx+8,by+8+lh*i+lh/2-2,fsz));
+  X.restore();
+}
+
+let prev=0;
+function frame(ms){
+const dt=Math.max(0,Math.min(.05,(ms-prev)/1000));prev=ms;const t=ms/1000;
+X.clearRect(0,0,W,H);X.textAlign="center";X.textBaseline="middle";
+deco(t,dt);
+const zz=sleeping()&&!touch&&!bubs.length&&!food.length;
+let goal=(S.food<98&&food[0])||bubs[0]||(touch&&moved>10?touch:null);
+if(goal){fish.tx=goal.x;fish.ty=goal.y}
+else if(zz){fish.tx=W/2;fish.ty=H-70}
+else if(Math.hypot(fish.tx-fish.x,fish.ty-fish.y)<8||Math.random()<.003){fish.tx=50+R(W-100);fish.ty=40+R(H-120)}
+const dx=fish.tx-fish.x,dy=fish.ty-fish.y,d=Math.hypot(dx,dy)||1,v=(goal?90:zz?15:20+S.joy*.3)*dt;
+fish.x+=dx/d*Math.min(v,d);fish.y+=dy/d*Math.min(v,d);
+if(Math.abs(dx)>10)fish.dir=Math.sign(dx);
+const st=stage(),sz=Math.round(14+st*.7),cw=sz*.6,spr=SPR[st],maxLen=Math.max(...spr.map(r=>r.length));
+spr.forEach((row,r,a)=>{const s=fish.dir>0?row:flip(row);[...s].forEach((c,i)=>txt(c,fish.x+(i-(s.length-1)/2)*cw,fish.y+(r-(a.length-1)/2)*sz*.8+Math.sin(t*(zz?1.5:6)-i*fish.dir*.7)*2.5,sz))});
+if(zz)txt("z Z",fish.x+30,fish.y-30-Math.sin(t)*5);
+food=food.filter(p=>{p.life-=dt;p.y=Math.min(H-24,p.y+25*dt);txt("*",p.x,p.y,18);if(S.food<98&&Math.hypot(p.x-fish.x,p.y-fish.y)<24){if(S.food<90)S.xp+=.02;S.food+=8;S.fed++;S.bond+=.3;clamp();checkStage();vib(14);return false}return p.life>0});
+bubs=bubs.filter(b=>{b.y-=22*dt;txt("O",b.x,b.y,24);if(Math.hypot(b.x-fish.x,b.y-fish.y)<24){pop();return false}return b.y>0});
+if(!zz&&Math.random()<.008)puffs.push({x:fish.x+fish.dir*(maxLen*cw/2+5),y:fish.y-4,life:2});
+puffs=puffs.filter(b=>{b.life-=dt;b.y-=28*dt;X.globalAlpha=Math.max(0,b.life/2);txt("°",b.x+Math.sin(b.y/9)*3,b.y,15);X.globalAlpha=1;return b.life>0});
+drawBubble(maxLen,cw,sz);
+drawJar(dt);
+requestAnimationFrame(frame)}
+function pop(){S.joy+=4;S.xp+=.01;clamp();checkStage();vib(18)}
+const pos=e=>{const r=C.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+let start;
+const near=(a,b,r)=>Math.hypot(a.x-b.x,a.y-b.y)<r;
+function play(){if(bubs.length>8)return;for(let i=0;i<6;i++)bubs.push({x:30+R(W-60),y:H-20+R(60)});vib(20);say("Пузыри! Кто быстрее?")}
+C.onpointerdown=e=>{if(widgetMode)return;start=pos(e);moved=0;C.setPointerCapture(e.pointerId);if(near(start,jarHome(),38)){jar=start;vib(15)}else touch=start};
+C.onpointermove=e=>{if(!jar&&!touch)return;const p=pos(e);moved=Math.max(moved,Math.hypot(p.x-start.x,p.y-start.y));if(jar)jar={x:p.x,y:Math.max(30,p.y-44)};else touch=p};
+C.onpointerup=C.onpointercancel=()=>{
+if(jar){if(moved<=10){vib(12);say("Бери баночку и неси над водой!")}jar=null;save();return}
+if(!touch)return;
+if(moved<=10){const i=bubs.findIndex(b=>near(b,touch,30));
+if(i>=0){bubs.splice(i,1);pop()}
+else if(near(touch,{x:34,y:38},32))play();
+else if(near(fish,touch,55)){S.joy+=3;S.pets++;S.bond++;clamp();vib(28);say(pick(["Хи, щекотно!","Ещё погладь.","Эй, чешуя!"]))}
+else{vib(8);fish.tx=touch.x;fish.ty=touch.y}}
+else{S.joy+=3;S.xp+=.01;clamp();checkStage();vib(10)}
+touch=null;save()};
+
+// Вибрация на все кнопки
+document.addEventListener("click",e=>{if(e.target.closest("button"))vib(15)},true);
+
+const secret=()=>S.bond>=15?TYPES[S.type].secret:"Секрет? Мы ещё мало дружим.";
+function local(q){const l=q.toLowerCase().trim(),T=TYPES[S.type];let m;
+if(m=q.match(/^если (?:я )?(?:скажу |говорю )?(.+?),? то (.+)$/i)){S.taught[m[1].toLowerCase()]=m[2];S.xp+=.05;checkStage();return"Выучил! Проверь меня."}
+if(S.taught[l])return S.taught[l];
+if(/мечт/.test(l))return T.dream;
+if(/боишь|не любишь|бесит/.test(l))return"Не люблю "+T.no+".";
+if(/истори|сказк/.test(l))return T.story;
+if(/секрет/.test(l))return secret();
+if(m=q.match(/меня зовут ([^\s,.!?]+)/i)){S.owner=m[1];return m[1]+"... красиво булькает. Запомнил."}
+if(m=q.match(/я (люблю|не люблю) (.+)/i)){S.facts.push(m[0]);S.facts=S.facts.slice(-20);return"Ты "+m[1]+" "+m[2]+"? Записал на чешуйке."}
+if(/что .*помнишь|кто я/.test(l))return(S.owner?"Ты "+S.owner+". ":"Имени твоего не знаю. ")+(S.facts.join("; ")||"Расскажи, что ты любишь.");
+if(/кто ты|зовут|о себе/.test(l))return"Я "+S.name+", по натуре "+S.type+". Люблю "+S.likes+".";
+if(/как (ты|дела)/.test(l))return S.food<35?T.hun:S.joy<35?"Скучновато. Поиграй со мной.":"Плаваю! Всё буль-буль.";
+if(/привет|здравств|хай/.test(l))return pick(T.hi);
+if(/дурак|глуп|тупой|плох/.test(l)){S.joy-=8;return"Обидно. Уплываю дуться."}
+if(/люблю|хорош|милый|умниц/.test(l)){S.joy+=8;return"Ой. Я аж покраснел символами."}
+if(S.facts.length&&Math.random()<.25)return"Кстати, помнишь, ты говорил: «"+pick(S.facts)+"»?";
+return pick([...T.r,...T.say,"Научи меня: «если скажу ..., то ...»"])}
+
+let smart=navigator.onLine,aiErr="";
+function aiEndpoint(rawUrl,nameHint){
+  let raw=(rawUrl||"").trim();
+  const h=(nameHint||"").trim().toLowerCase();
+  if(!raw){
+    if(/openrouter/.test(h))return"https://openrouter.ai/api/v1/chat/completions";
+    if(/groq/.test(h))return"https://api.groq.com/openai/v1/chat/completions";
+    if(/deepseek/.test(h))return"https://api.deepseek.com/v1/chat/completions";
+    if(/openai|chatgpt/.test(h))return"https://api.openai.com/v1/chat/completions";
+    if(/gemini|google/.test(h))return"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    return"https://text.pollinations.ai/openai";
+  }
+  if(!/^https?:\/\//i.test(raw))raw="https://"+raw;
+  raw=raw.replace(/\/+$/,"");
+  if(/\/chat\/completions$/i.test(raw))return raw;
+  if(/text\.pollinations\.ai\/openai$/i.test(raw))return raw;
+  if(/\/v\d+(\w+)?(\/openai)?$/i.test(raw))return raw+"/chat/completions";
+  if(/\/openai$/i.test(raw))return raw+"/v1/chat/completions";
+  return raw+"/v1/chat/completions";
+}
+function isCustomAI(){return!!((S.url||"").trim()||((S.key||"").trim()&&/openrouter|groq|deepseek|openai|chatgpt|gemini|google/i.test(S.aiName||"")))}
+async function callAI(messages,cfg){
+  const url=aiEndpoint(cfg.url,cfg.aiName);
+  const custom=url!=="https://text.pollinations.ai/openai";
+  const hdr={"Content-Type":"application/json"};
+  if(custom&&cfg.key&&cfg.key.trim()){
+    hdr["Authorization"]="Bearer "+cfg.key.trim();
+    if(/openrouter\.ai/i.test(url))hdr["X-Title"]="Rybka";
+  }
+  const body={model:(cfg.model||"").trim()||(custom?"gpt-4o-mini":"openai"),messages};
+  const ac=typeof AbortController!=="undefined"?new AbortController():null;
+  const tid=ac?setTimeout(()=>ac.abort(),15000):0;
+  try{
+    const opts={method:"POST",headers:hdr,body:JSON.stringify(body)};
+    if(ac)opts.signal=ac.signal;
+    const r=await fetch(url,opts);
+    if(!r.ok){
+      let detail="";try{const t=await r.text();detail=t.slice(0,100)}catch(e){}
+      throw new Error("HTTP "+r.status+(detail?" "+detail:""));
+    }
+    const data=await r.json();
+    const a=(data.choices?.[0]?.message?.content||data.reply||"").trim();
+    if(!a)throw new Error("пустой ответ от модели");
+    return a;
+  }finally{if(tid)clearTimeout(tid)}
+}
+async function answer(q){
+  const direct=S.taught[q.toLowerCase().trim()]||/^если .+ то /i.test(q),own=local(q);clamp();
+  if(direct)return own;
+  if(!navigator.onLine){smart=false;aiErr="нет сети";return own}
+  try{
+    const sys=`Ты ${S.name}, живая рыбка из символов в старом компьютере. Характер: ${S.type}. Ступень роста: ${stage()+1}/20 (${NAMES[stage()]}). Любишь ${S.likes}. Сытость ${S.food|0}/100, радость ${S.joy|0}/100. Хозяин: ${S.owner||"неизвестен"}. О нём: ${S.facts.join("; ")}. Твоя история: ${TYPES[S.type].bio} Манера речи: ${TYPES[S.type].voice}. Не любишь ${TYPES[S.type].no}. Привычка: ${TYPES[S.type].habit}. Мечта: ${TYPES[S.type].dream} Дружба с хозяином: ${S.bond|0}. Отвечай по-русски, строго в характере, 1-2 фразы, до 120 знаков, без эмодзи и ссылок.`;
+    const a=(await callAI([{role:"system",content:sys},...S.hist,{role:"user",content:q}],S)).slice(0,220);
+    smart=true;aiErr="";
+    S.hist=[...S.hist,{role:"user",content:q},{role:"assistant",content:a}].slice(-8);
+    return a;
+  }catch(e){
+    smart=false;
+    aiErr=e?.name==="AbortError"?"таймаут (15с)":(e?.message||"ошибка сети/CORS");
+    if(isCustomAI())log("система","Ошибка ИИ: "+aiErr);
+    return own;
+  }
+}
+addEventListener("online",()=>{smart=true;hud()});addEventListener("offline",()=>{smart=false;hud()});
+$("f").onsubmit=async e=>{e.preventDefault();const q=$("msg").value.trim();if(!q)return;$("msg").value="";log("ты",q);S.xp+=.01;S.talks++;S.bond++;checkStage();bubble="...";bStart=Date.now();bt=bStart+15000;say(await answer(q));clamp();hud();save()};
+
+$("name").onclick=()=>{const T=TYPES[S.type],n=Math.min(10,S.bond/5|0),st=stage(),pv=st?REQ[st-1]:0,next=REQ[st],pct=next?Math.min(100,Math.floor((S.xp-pv)/(next-pv)*100)):100;
+const warn=(S.food<25?"\n[!] Голодает и уменьшается!":"")+(S.joy<25?"\n[!] Грустит и теряет рост!":"");
+$("card").textContent=`ПАСПОРТ РЫБКИ № ${S.born%1e6}
+
+${SPR[st].join("\n")}
+
+Имя: ${S.name}
+Ступень: ${st+1}/${NAMES.length} (${NAMES[st]})
+Родилась: ${new Date(S.born).toLocaleDateString("ru")}
+Растёт: ${next?pct+"% (осталось "+fmtTime(next-S.xp)+")":"легендарная форма"}${warn}
+Характер: ${S.type}
+${T.bio}
+
+Любит: ${S.likes}
+Не любит: ${T.no}
+Привычка: ${T.habit}
+Мечта: ${T.dream}
+
+Дружба: [${"#".repeat(n).padEnd(10,".")}]
+Съела хлопьев: ${S.fed}
+Поглажена: ${S.pets}
+Разговоров: ${S.talks}`;
+$("nick").value=S.name;$("pass").showModal();$("pass").scrollTop=0};
+$("pclose").onclick=()=>$("pass").close();
+$("ren").onclick=()=>{const v=$("nick").value.trim();$("pass").close();if(!v||v===S.name)return;S.name=v;S.hist=[];say(TYPES[S.type].ren);hud();save()};
+document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const a=b.dataset.a,T=TYPES[S.type];$("pass").close();
+if(a==="fin"){S.joy+=3;S.bond++;clamp();vib(25);say("*шлёп плавником* "+pick(T.hi))}else say(a==="story"?T.story:secret());hud();save()});
+
+// Настройки
+function syncSetUI(){
+  $("theme").value=S.theme;
+  $("aiName").value=S.aiName||"";
+  $("aiUrl").value=S.url||"";
+  $("aiKey").value=S.key||"";
+  $("aiModel").value=S.model||"";
+  $("vib").textContent="Вибрация: "+(S.vib?"вкл":"выкл");
+  $("notif").textContent=S.notif?"Уведомления о голоде: вкл":"Уведомления о голоде";
+}
+$("set").onclick=()=>{syncSetUI();$("dlg").showModal()};
+$("close").onclick=()=>{
+  S.aiName=$("aiName").value.trim();
+  S.url=$("aiUrl").value.trim();
+  S.key=$("aiKey").value.trim();
+  S.model=$("aiModel").value.trim();
+  save();hud();$("dlg").close();
+};
+$("theme").onchange=e=>{S.theme=+e.target.value;theme();save()};
+$("vib").onclick=()=>{S.vib=!S.vib;$("vib").textContent="Вибрация: "+(S.vib?"вкл":"выкл");if(S.vib)vib(25);save()};
+$("wbtn").onclick=()=>{widgetMode=true;$("dlg").close();theme();size()};
+$("wexit").onclick=()=>{widgetMode=false;theme();size()};
+$("aiClr").onclick=()=>{$("aiName").value="";$("aiUrl").value="";$("aiKey").value="";$("aiModel").value="";S.aiName="";S.url="";S.key="";S.model="";aiErr="";$("aiStat").textContent="Сброшено на бесплатный Pollinations.";save();hud()};
+$("aiTest").onclick=async()=>{
+  const cfg={aiName:$("aiName").value.trim(),url:$("aiUrl").value.trim(),key:$("aiKey").value.trim(),model:$("aiModel").value.trim()};
+  const st=$("aiStat"),ep=aiEndpoint(cfg.url,cfg.aiName);
+  if(!navigator.onLine){st.textContent="Нет подключения к интернету.";return}
+  st.textContent="Проверяю "+ep+" ...";
+  try{
+    const reply=await callAI([{role:"user",content:"Ответь одним словом: ок"}],cfg);
+    st.textContent="Работает! Ответ: «"+reply.slice(0,40)+"»";
+    smart=true;aiErr="";
+  }catch(e){
+    const msg=e?.name==="AbortError"?"таймаут (15с)":(e?.message||"ошибка сети/CORS");
+    st.textContent="Не сработало ("+ep+"): "+msg;
+    smart=false;aiErr=msg;
+  }
+  hud();
+};
+
+// Атмосферная музыка (Web Audio API) + плеер ссылок
+let actx=null,mgain=null,mloop=null;
+function startAmb(){
+  if(mloop)return;
+  if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;actx=new AC();mgain=actx.createGain();mgain.gain.value=S.mvol;mgain.connect(actx.destination)}
+  if(actx.state==="suspended")actx.resume();
+  mgain.gain.value=S.mvol;
+  const notes=[196,220,261.63,293.66,329.63,392,440];
+  let step=0;
+  const playTone=()=>{
+    if(!actx||!S.mus)return;
+    const now=actx.currentTime;
+    const osc=actx.createOscillator(),g=actx.createGain(),f=actx.createBiquadFilter();
+    f.type="lowpass";f.frequency.value=650;
+    osc.type=step%4===0?"triangle":"sine";
+    const freq=step%4===0?notes[0]/2:pick(notes);
+    osc.frequency.setValueAtTime(freq,now);
+    g.gain.setValueAtTime(0.0001,now);
+    g.gain.linearRampToValueAtTime(step%4===0?0.18:0.12,now+0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001,now+2.8);
+    osc.connect(f);f.connect(g);g.connect(mgain);
+    osc.start(now);osc.stop(now+3);
+    step++;
+  };
+  playTone();
+  mloop=setInterval(playTone,2200);
+}
+function stopAmb(){if(mloop){clearInterval(mloop);mloop=null}}
+function syncMusUI(){
+  $("mtog").textContent="Атмосферная музыка: "+(S.mus?"вкл":"выкл");
+  $("musb").textContent=S.mus?"[♪*]":"[♪]";
+  $("mvol").value=S.mvol;
+  $("murl").value=S.murl||"";
+}
+function renderEmbed(url){
+  const box=$("embed");box.innerHTML="";
+  url=(url||"").trim();if(!url)return;
+  if(/open\.spotify\.com\//i.test(url)){
+    const u=url.includes("/embed/")?url:url.replace(/open\.spotify\.com\/(intl-[a-z-]+\/)?/i,"open.spotify.com/embed/");
+    const f=document.createElement("iframe");f.src=u;f.height="152";f.allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";box.append(f);
+  }else if(/soundcloud\.com\//i.test(url)){
+    const f=document.createElement("iframe");f.src="https://w.soundcloud.com/player/?url="+encodeURIComponent(url)+"&auto_play=true&visual=false";f.height="166";f.allow="autoplay";box.append(f);
+  }else if(/youtu\.?be/i.test(url)){
+    const m=url.match(/(?:v=|youtu\.be\/|embed\/)([\w-]{6,})/);
+    if(m){const f=document.createElement("iframe");f.src="https://www.youtube.com/embed/"+m[1]+"?autoplay=1";f.height="180";f.allow="autoplay; encrypted-media";box.append(f)}
+    else box.textContent="Не удалось распознать ссылку YouTube.";
+  }else if(/\.(mp3|ogg|wav|m4a|flac)(\?|$)/i.test(url)){
+    const a=document.createElement("audio");a.src=url;a.controls=true;a.autoplay=true;a.loop=true;a.volume=S.mvol;box.append(a);
+  }else{
+    const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";a.textContent="Открыть ссылку: "+url;a.style.color="inherit";box.append(a);
+  }
+}
+$("musb").onclick=()=>{syncMusUI();$("mdlg").showModal()};
+$("mclose").onclick=()=>$("mdlg").close();
+$("mtog").onclick=()=>{S.mus=!S.mus;if(S.mus)startAmb();else stopAmb();syncMusUI();save()};
+$("mvol").oninput=e=>{S.mvol=+e.target.value;if(mgain)mgain.gain.value=S.mvol;const a=$("embed").querySelector("audio");if(a)a.volume=S.mvol;save()};
+$("mload").onclick=()=>{S.murl=$("murl").value.trim();renderEmbed(S.murl);save()};
+$("mclr").onclick=()=>{S.murl="";$("murl").value="";$("embed").innerHTML="";save()};
+
+// Уведомления только внутри приложения/браузера (без доступа к будильникам и графикам Android)
+let lastHunMsg=0;
+function notifyNow(body){
+  if(!S.notif)return;
+  try{if(window.Notification&&Notification.permission==="granted")new Notification(S.name,{body})}catch(e){}
+}
+$("notif").onclick=async()=>{
+  if(window.Notification){
+    const p=await Notification.requestPermission();
+    S.notif=p==="granted";
+    $("notif").textContent=S.notif?"Уведомления о голоде: вкл":"Нет разрешения";
+    save();return;
+  }
+  S.notif=!S.notif;
+  $("notif").textContent=S.notif?"Подсказки о голоде: вкл":"Уведомления о голоде";
+  save();
+};
+document.onvisibilitychange=()=>{if(document.hidden)save();else away()};
+
+function hud(){
+  const b=n=>"#".repeat(Math.round(n/20)).padEnd(5,"."),st=stage();
+  const mode=isCustomAI()?((S.aiName||"своя ИИ")+(aiErr?"!":"")):smart?"умная":"простая";
+  $("name").textContent=`${S.name} (${mode})\nдень ${1+(Date.now()-S.born)/864e5|0}, ${NAMES[st]} ${st+1}/${NAMES.length}`;
+  $("stat").textContent=`еда [${b(S.food)}]\nрад [${b(S.joy)}]`;
+}
+setInterval(()=>{
+  applyDecay(5/3600);hud();save();
+  if(S.food<35&&Date.now()-lastHunMsg>15*60*1000){
+    lastHunMsg=Date.now();
+    if(document.hidden)notifyNow(TYPES[S.type].hun);
+    else if(!sleeping())say(TYPES[S.type].hun);
+  }else if(!sleeping()&&!document.hidden&&Math.random()<.01){
+    say(S.food<35?TYPES[S.type].hun:pick(TYPES[S.type].say));
+  }
+},5000);
+
+function tickClock(){
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  const sep=d.getSeconds()%2?":":" ";
+  const ct=p(d.getHours())+sep+p(d.getMinutes());
+  const dt=p(d.getDate())+"."+p(d.getMonth()+1)+"."+d.getFullYear();
+  const cEl=$("clk"),dEl=$("dat");
+  if(cEl.textContent!==ct)cEl.textContent=ct;
+  if(dEl.textContent!==dt)dEl.textContent=dt;
+}
+tickClock();setInterval(tickClock,1000);
+away();theme();syncSetUI();syncMusUI();
+if(S.murl)renderEmbed(S.murl);
+new ResizeObserver(size).observe(C);size();hud();save();requestAnimationFrame(frame);
+if(!widgetMode){log("система","FISH-BIOS 1.1 ... память ОК ... вода ОК");say(pick(TYPES[S.type].hi))}
+</script></body></html>
